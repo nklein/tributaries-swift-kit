@@ -2,12 +2,13 @@
 
 `TributariesKit`, a Swift package for writing
 [Tributaries](https://github.com/nklein/tributaries-proto) components. It serves the
-protocol over gRPC (FactoryService and InstanceService), registers with the control
-plane, and subscribes to upstreams. A component works only with plain Swift types:
+protocol over gRPC (FactoryService, InstanceService, and StreamService), registers
+with the control plane, and subscribes to upstreams. A component works only with plain Swift types:
 `Snapshot`s of entries keyed by ID, and configurations as JSON values checked against
 the component's JSON Schema.
 
-So far it serves sinks only. Used by
+It serves sinks (an input, no output) and models (an output, stepped on a clock,
+with or without an input). Used by
 [tributaries-metronome-av](https://github.com/nklein/tributaries-metronome-av).
 
 ## Using it
@@ -32,7 +33,19 @@ let spec = FactorySpec(
     name: "my-sink", description: "...", input: PortSpec(.single, 2),
     configSchema: schema, make: { id in MySink(id) }
 )
-let host = try ComponentHost(specs: [spec], registry: "localhost:5700")
+// A model: `advance` runs rate_hz times a second while running, given the latest
+// frame from each upstream, and returns the entries of the next output frame.
+final class MyModel: Model {
+    func advance(now: Double, inputs: [Snapshot?]) -> [EntryKey: [Double]]? { ... }
+    ...
+}
+
+let modelSpec = FactorySpec(
+    name: "my-model", description: "...", input: PortSpec(.single, 6), output: PortSpec(.single, 1),
+    configSchema: schema, makeModel: { id in MyModel(id) }
+)
+
+let host = try ComponentHost(specs: [spec, modelSpec], registry: "localhost:5700")
 try await host.start()
 ...
 await host.stop()   // unregisters, then exits every instance

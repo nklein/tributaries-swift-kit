@@ -1,8 +1,8 @@
 # tributaries-swift-kit
 
 `TributariesKit`: the Swift plumbing for Tributaries components. It serves
-FactoryService and InstanceService, registers with the control plane, and subscribes
-to upstreams. Components implement a protocol and see only plain types. See
+FactoryService, InstanceService, and StreamService, registers with the control plane,
+and subscribes to upstreams. Components implement a protocol and see only plain types. See
 `README.md` for using it.
 
 The first part of this file covers this project. The second part,
@@ -24,12 +24,13 @@ protocol, change the `exact:` version in `Package.swift` to the BSR's latest, th
 ```
 Sources/TributariesKit/
   Types.swift          plain types: KeyKind, Bounds, PortSpec, EntryKey, Snapshot, RunState
-  Spec.swift           FactorySpec, and the Sink protocol components implement
+  Spec.swift           FactorySpec, and the Sink and Model protocols components implement
   JSON.swift           JSONValue, for configurations and schemas
   Config.swift         JSON Schema checking, with defaults filled in
   Convert.swift        protobuf <-> plain types, with protovalidate's rules by hand
-  Instance.swift       one instance: run state, configuration, upstream subscriptions
-  ComponentHost.swift  serves Factory/InstanceService for a list of specs
+  Instance.swift       one instance: run state, configuration, upstream subscriptions,
+                       and for a model, its compute loop and output subscribers
+  ComponentHost.swift  serves Factory/Instance/StreamService for a list of specs
   Registrar.swift      RegisterFactory with retry; UnregisterFactory on stop
 Tests/TributariesKitTests/
 ```
@@ -40,25 +41,40 @@ Tests/TributariesKitTests/
 
 Only `TributariesKit` imports `GRPCCore`, `GRPCNIOTransportHTTP2`, or the generated
 `Nklein_TributariesProto_*` modules. Everything public takes and returns plain types.
-A component implements `Sink` and gets `Snapshot`s of plain values.
+A component implements `Sink` or `Model` and gets `Snapshot`s of plain values.
 
-### Only sinks, so far
+### Sinks and models
 
-There is no StreamService: the kit serves sinks only, with no output port. A Swift
-source, adapter, or model would need StreamService, and per-subscriber "latest"
-slots, as the Python plumbing in tributaries-base-components has.
+- A **`Sink`** has an input and no output. Each frame goes straight to `receive`.
+- A **`Model`** has an output, and an input unless it's a source. The plumbing keeps
+  only the latest frame from each upstream, and calls `advance(now:inputs:)` on a
+  clock, `rate_hz` times a second from the configuration (30 if it has none), while
+  running. What it returns becomes the next output frame. There's no adapter kind
+  that runs once per input frame yet; a model at a high enough rate can stand in.
 
 ### Threads
 
 - gRPC calls arrive on NIO's threads. `Instance` keeps its state behind a `Mutex`, and
   every control call returns promptly.
-- Each upstream has its own task, which hands every frame to `Sink.receive`. A sink
-  must only store it and return, so that it never blocks the stream.
+- Each upstream has its own task, which hands every frame to `Sink.receive`, or
+  stores it as the latest for a model. A sink must only store it and return, so that
+  it never blocks the stream.
+- A model's compute loop is its own task. `advance` runs there, so it must be quick
+  and thread-safe: a model that draws or simulates on its own clock should hand
+  back what it has rather than compute on demand.
+- Each subscriber reads from its own `AsyncStream` that keeps only the newest frame
+  (`.bufferingNewest(1)`). Publishing yields to every stream and returns at once.
 
 ### Things learned the hard way
 
 - **`Host` and `Port` clash with Foundation's `Host` and `Port`.** Hence
   `ComponentHost` and `PortSpec`.
+- **Don't finish an `AsyncStream` while holding the `Mutex`.** Finishing runs its
+  `onTermination`, which takes the same lock to drop the subscriber, and `Mutex`
+  isn't reentrant. Collect the continuations under the lock and finish them after.
+- **A slow subscriber over HTTP/2 gets stale frames in order at first.** The
+  server's one-frame buffer only starts skipping once the connection's receive
+  buffers fill. So tests of skipping read `Instance.frames` directly.
 
 ---
 
