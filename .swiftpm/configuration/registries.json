@@ -1,0 +1,12 @@
+{
+  "authentication" : {
+
+  },
+  "registries" : {
+    "buf" : {
+      "supportsAvailability" : false,
+      "url" : "https://buf.build/gen/swift"
+    }
+  },
+  "version" : 1
+}
