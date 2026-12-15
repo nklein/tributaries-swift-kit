@@ -7,9 +7,9 @@ import Synchronization
 
 /// A process hosting one or more factories on one port.
 ///
-/// Serves FactoryService and InstanceService together, using the "shared"
-/// layout: every instance's control endpoint is the host's endpoint, and calls
-/// are routed by factory name or instance ID.
+/// Serves FactoryService, InstanceService, and StreamService together, using the
+/// "shared" layout: every instance's control and data endpoints are the host's
+/// endpoint, and calls are routed by factory name or instance ID.
 ///
 ///     let host = try ComponentHost(specs: [spec], registry: "localhost:5700")
 ///     try await host.start()
@@ -71,7 +71,7 @@ public final class ComponentHost: Sendable {
         let transport = HTTP2ServerTransport.Posix(address: address, transportSecurity: .plaintext)
         let server = GRPCServer(
             transport: transport,
-            services: [FactoryServiceImpl(host: self), InstanceServiceImpl(host: self)]
+            services: [FactoryServiceImpl(host: self), InstanceServiceImpl(host: self), StreamServiceImpl(host: self)]
         )
         let serving = Task { [logger] in
             do { try await server.serve() } catch { logger.error("Server stopped: \(describe(error))") }
@@ -143,14 +143,14 @@ public final class ComponentHost: Sendable {
         }
         defer { state.withLock { $0.creating[spec.name, default: 1] -= 1 } }
 
-        let sink = await spec.make(id)
+        let behavior = await spec.make(id)
         let instance: Instance
         do {
-            instance = try Instance(id: id, spec: spec, sink: sink, logger: logger) { [weak self] gone in
+            instance = try Instance(id: id, spec: spec, behavior: behavior, logger: logger) { [weak self] gone in
                 self?.forget(gone)
             }
         } catch {
-            await sink.exit()
+            await behavior.component.exit()
             throw RPCError(code: .internalError, message: "\(spec.name)'s default configuration is invalid: \(error)")
         }
         state.withLock { $0.instances[id] = instance }
@@ -195,7 +195,7 @@ private struct FactoryServiceImpl: Tributaries_V1_FactoryService.SimpleServicePr
         var response = Tributaries_V1_CreateInstanceResponse()
         response.instanceID = instance.id
         response.controlEndpoint = host.endpoint
-        response.dataEndpoint = ""  // a sink has no output
+        response.dataEndpoint = instance.spec.output == nil ? "" : host.endpoint  // a sink has no output
         return response
     }
 }
@@ -245,8 +245,8 @@ private struct InstanceServiceImpl: Tributaries_V1_InstanceService.SimpleService
         case .exiting: .exiting
         }
         response.upstreams = instance.upstreamStatuses()
-        response.entryCount = 0  // a sink has no output frames
-        response.subscribers = []
+        response.entryCount = UInt32(instance.entryCount)
+        response.subscribers = instance.subscriberStatuses()
         return response
     }
 
@@ -270,5 +270,27 @@ private struct InstanceServiceImpl: Tributaries_V1_InstanceService.SimpleService
     func exit(request: Tributaries_V1_ExitRequest, context: ServerContext) async throws -> Tributaries_V1_ExitResponse {
         try host.instance(request.instanceID).beginExit()
         return .init()
+    }
+}
+
+private struct StreamServiceImpl: Tributaries_V1_StreamService.SimpleServiceProtocol {
+    let host: ComponentHost
+
+    func subscribe(
+        request: Tributaries_V1_SubscribeRequest,
+        response: RPCWriter<Tributaries_V1_SubscribeResponse>,
+        context: ServerContext
+    ) async throws {
+        // The response headers have already gone out by the time this runs, so
+        // the subscriber counts as connected even before the first frame.
+        let instance = try host.instance(request.instanceID)
+        guard instance.spec.output != nil else {
+            throw RPCError(code: .failedPrecondition, message: "instance \"\(request.instanceID)\" has no output")
+        }
+        for await frame in instance.frames(subscriberInstanceID: request.subscriberInstanceID, peer: context.remotePeer) {
+            var message = Tributaries_V1_SubscribeResponse()
+            message.frame = frame
+            try await response.write(message)
+        }
     }
 }
