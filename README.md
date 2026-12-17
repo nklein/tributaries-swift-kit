@@ -55,6 +55,33 @@ The default `advertiseHost`, `localhost`, works only when the control plane runs
 the same machine. Otherwise pass `advertiseHost: primaryLANAddress() ?? "localhost"`,
 which picks this device's IPv4 address on Ethernet or Wi-Fi.
 
+## TributariesUI
+
+A second library, for visualizers on macOS and iPadOS. Its API is SwiftUI only.
+
+```swift
+.product(name: "TributariesUI", package: "tributaries-swift-kit"),
+```
+
+- **`IDColor`**: an ID's color, the same in every component: `IDColor.color(for: "d1")`
+  is `#f28f55`. `IDColor.rgb(for:)` gives the components, for a shader.
+- **`UnitSquare`**: the base components' mapping between positions and pixels. The
+  origin is at the top left, y goes down, and the view's longer side spans 0 to 1.
+- **`ViewTransform`**: a pan, zoom, and rotation, with `apply`, `invert`, and `affine`
+  for drawing. `.viewTransformGestures($transform)` drives one from drag, pinch, the
+  scroll wheel, a two-finger twist, and double-click or double-tap to reset.
+- **Surfaces**: a component shows its view as a `Surface`, either `.content` or
+  `.overlay`, through a `SurfaceHost`. `WindowSurfaceHost` (macOS) gives each its own
+  window, as a standalone app does; the shared app shows them as tabs.
+
+```swift
+func makeMySpec(surfaces: any SurfaceHost) -> FactorySpec {
+    FactorySpec(name: "my-sink", description: "...", input: PortSpec(.single, 2)) { id in
+        await MySink.make(id: id, surfaces: surfaces)   // calls surfaces.show(Surface(id: id) { MyView(...) })
+    }
+}
+```
+
 ## Testing
 
 ```sh

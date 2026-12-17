@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "TributariesKit", targets: ["TributariesKit"]),
+        .library(name: "TributariesUI", targets: ["TributariesUI"]),
     ],
     dependencies: [
         .package(url: "https://github.com/grpc/grpc-swift-2.git", from: "2.4.0"),
@@ -34,6 +35,10 @@ let package = Package(
                 ),
             ]
         ),
+        // What every visualizer shares: ID colors, the unit square, pan/zoom/rotate,
+        // and surfaces (a window, a tab, or an overlay). SwiftUI only, in its API.
+        .target(name: "TributariesUI"),
+        .testTarget(name: "TributariesUITests", dependencies: ["TributariesUI"]),
         .testTarget(
             name: "TributariesKitTests",
             dependencies: [
