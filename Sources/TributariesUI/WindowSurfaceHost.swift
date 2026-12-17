@@ -4,7 +4,8 @@ import SwiftUI
 
 /// Shows each surface in a window of its own, as the standalone apps do. The
 /// control plane decides when an instance goes, so the windows have no close
-/// button. An overlay gets an ordinary window too.
+/// button. An overlay gets an ordinary window too, on black, since an overlay
+/// draws on a clear background.
 @MainActor
 public final class WindowSurfaceHost: SurfaceHost {
     private var windows: [String: NSWindow] = [:]
@@ -22,7 +23,8 @@ public final class WindowSurfaceHost: SurfaceHost {
         )
         window.title = surface.title
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: surface.view)
+        let view = surface.role == .overlay ? AnyView(surface.view.background(.black)) : surface.view
+        window.contentView = NSHostingView(rootView: view)
         window.center()
         // Cascade, so several instances don't hide each other.
         let offset = CGFloat(opened % 8) * 30
