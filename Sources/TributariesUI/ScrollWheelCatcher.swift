@@ -2,8 +2,8 @@
 import AppKit
 import SwiftUI
 
-/// Hands scroll-wheel events over a view to `onScroll`, since SwiftUI has no
-/// scroll-wheel gesture, and trackpad twists to `onRotate`, since SwiftUI's
+/// Hands scroll-wheel and trackpad scroll events over a view to `onScroll`, since
+/// SwiftUI has no scroll gesture, and trackpad twists to `onRotate`, since SwiftUI's
 /// `RotateGesture` doesn't reliably get them on the Mac. It sits behind the view
 /// and takes no clicks; a local event monitor gives each event to the topmost
 /// catcher under the pointer that takes that kind, so an overlay's catcher wins
@@ -11,9 +11,10 @@ import SwiftUI
 struct ScrollWheelCatcher: NSViewRepresentable {
     var enabled: Bool
     var rotateEnabled = false
-    /// The vertical scroll in points (lines count as 10), and where the pointer
-    /// is, with the origin at the top left.
-    var onScroll: @MainActor (_ deltaY: CGFloat, _ location: CGPoint) -> Void
+    /// The scroll in points (lines count as 10); whether it's from a trackpad (or
+    /// another device with precise deltas) rather than a mouse wheel; and where the
+    /// pointer is, with the origin at the top left.
+    var onScroll: @MainActor (_ delta: CGVector, _ trackpad: Bool, _ location: CGPoint) -> Void
     /// A twist, in radians clockwise on screen, and where the pointer is.
     var onRotate: (@MainActor (_ radians: CGFloat, _ location: CGPoint) -> Void)?
 
@@ -38,7 +39,7 @@ struct ScrollWheelCatcher: NSViewRepresentable {
     final class CatcherView: NSView {
         var enabled = true
         var rotateEnabled = false
-        var onScroll: (@MainActor (CGFloat, CGPoint) -> Void)?
+        var onScroll: (@MainActor (CGVector, Bool, CGPoint) -> Void)?
         var onRotate: (@MainActor (CGFloat, CGPoint) -> Void)?
 
         override var isFlipped: Bool { true }
@@ -98,8 +99,9 @@ private final class ScrollRouter {
             top.onRotate?(-CGFloat(event.rotation) * .pi / 180, location)
             return true
         }
-        let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 10
-        top.onScroll?(delta, location)
+        let precise = event.hasPreciseScrollingDeltas
+        let scale: CGFloat = precise ? 1 : 10
+        top.onScroll?(CGVector(dx: event.scrollingDeltaX * scale, dy: event.scrollingDeltaY * scale), precise, location)
         return true
     }
 }

@@ -4,7 +4,10 @@ import SwiftUI
 public struct ViewTransformGestureOptions: Sendable, Hashable {
     /// One-finger or mouse drag pans.
     public var pan = true
-    /// Pinch, and on a Mac the scroll wheel, zooms about the pointer.
+    /// On a Mac, a two-finger trackpad scroll pans. Apart from `pan`, so that a view
+    /// whose drags do something else, such as dots, can still pan.
+    public var scrollPans = true
+    /// Pinch, and on a Mac a mouse wheel, zooms about the pointer.
     public var zoom = true
     /// A two-finger twist rotates (on a Mac, a trackpad twist).
     public var rotate = true
@@ -15,10 +18,11 @@ public struct ViewTransformGestureOptions: Sendable, Hashable {
     public var maxScale: CGFloat = 1e6
 
     public init(
-        pan: Bool = true, zoom: Bool = true, rotate: Bool = true, resetOnDoubleTap: Bool = true,
+        pan: Bool = true, scrollPans: Bool = true, zoom: Bool = true, rotate: Bool = true, resetOnDoubleTap: Bool = true,
         minScale: CGFloat = 0.05, maxScale: CGFloat = 1e6
     ) {
         self.pan = pan
+        self.scrollPans = scrollPans
         self.zoom = zoom
         self.rotate = rotate
         self.resetOnDoubleTap = resetOnDoubleTap
@@ -28,8 +32,8 @@ public struct ViewTransformGestureOptions: Sendable, Hashable {
 }
 
 extension View {
-    /// Drives a `ViewTransform` from drag (pan), pinch and the scroll wheel (zoom
-    /// about the pointer), a two-finger twist (rotate), and double-click or
+    /// Drives a `ViewTransform` from drag and trackpad scroll (pan), pinch and the
+    /// mouse wheel (zoom about the pointer), a two-finger twist (rotate), and double-click or
     /// double-tap (reset). A view that's `.disabled(true)` takes none of these.
     public func viewTransformGestures(
         _ transform: Binding<ViewTransform>, options: ViewTransformGestureOptions = .init()
@@ -104,8 +108,16 @@ struct ViewTransformGestureModifier: ViewModifier {
             .background {
                 // On the Mac, a trackpad twist comes through here too.
                 ScrollWheelCatcher(
-                    enabled: isEnabled && options.zoom, rotateEnabled: isEnabled && options.rotate,
-                    onScroll: { deltaY, location in zoom(by: exp(deltaY * 0.01), about: location) },
+                    enabled: isEnabled && (options.zoom || options.scrollPans), rotateEnabled: isEnabled && options.rotate,
+                    onScroll: { delta, trackpad, location in
+                        // A trackpad scrolls in two dimensions, so it pans, as in Maps;
+                        // a wheel scrolls in one, so it zooms.
+                        if trackpad {
+                            if options.scrollPans { transform = transform.panned(by: delta) }
+                        } else if options.zoom {
+                            zoom(by: exp(delta.dy * 0.01), about: location)
+                        }
+                    },
                     onRotate: { radians, location in transform = transform.rotated(by: radians, about: location) }
                 )
             }

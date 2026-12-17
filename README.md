@@ -68,8 +68,9 @@ A second library, for visualizers on macOS and iPadOS. Its API is SwiftUI only.
 - **`UnitSquare`**: the base components' mapping between positions and pixels. The
   origin is at the top left, y goes down, and the view's longer side spans 0 to 1.
 - **`ViewTransform`**: a pan, zoom, and rotation, with `apply`, `invert`, and `affine`
-  for drawing. `.viewTransformGestures($transform)` drives one from drag, pinch, the
-  scroll wheel, a two-finger twist, and double-click or double-tap to reset.
+  for drawing. `.viewTransformGestures($transform)` drives one from drag and two-finger
+  trackpad scroll (pan), pinch and the mouse wheel (zoom), a two-finger twist
+  (rotate), and double-click or double-tap to reset.
 - **Surfaces**: a component shows its view as a `Surface`, either `.content` or
   `.overlay`, through a `SurfaceHost`. `WindowSurfaceHost` (macOS) gives each its own
   window, as a standalone app does; the shared app shows them as tabs.
