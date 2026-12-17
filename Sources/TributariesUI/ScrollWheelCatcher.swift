@@ -3,14 +3,19 @@ import AppKit
 import SwiftUI
 
 /// Hands scroll-wheel events over a view to `onScroll`, since SwiftUI has no
-/// scroll-wheel gesture. It sits behind the view and takes no clicks; a local
-/// event monitor gives each scroll to the topmost enabled catcher under the
-/// pointer, so an overlay's catcher wins over the tab beneath it.
+/// scroll-wheel gesture, and trackpad twists to `onRotate`, since SwiftUI's
+/// `RotateGesture` doesn't reliably get them on the Mac. It sits behind the view
+/// and takes no clicks; a local event monitor gives each event to the topmost
+/// catcher under the pointer that takes that kind, so an overlay's catcher wins
+/// over the tab beneath it.
 struct ScrollWheelCatcher: NSViewRepresentable {
     var enabled: Bool
+    var rotateEnabled = false
     /// The vertical scroll in points (lines count as 10), and where the pointer
     /// is, with the origin at the top left.
     var onScroll: @MainActor (_ deltaY: CGFloat, _ location: CGPoint) -> Void
+    /// A twist, in radians clockwise on screen, and where the pointer is.
+    var onRotate: (@MainActor (_ radians: CGFloat, _ location: CGPoint) -> Void)?
 
     func makeNSView(context: Context) -> CatcherView {
         let view = CatcherView()
@@ -20,16 +25,21 @@ struct ScrollWheelCatcher: NSViewRepresentable {
 
     func updateNSView(_ view: CatcherView, context: Context) {
         view.enabled = enabled
+        view.rotateEnabled = rotateEnabled && onRotate != nil
         view.onScroll = onScroll
+        view.onRotate = onRotate
     }
 
     static func dismantleNSView(_ view: CatcherView, coordinator: ()) {
         view.enabled = false
+        view.rotateEnabled = false
     }
 
     final class CatcherView: NSView {
         var enabled = true
+        var rotateEnabled = false
         var onScroll: (@MainActor (CGFloat, CGPoint) -> Void)?
+        var onRotate: (@MainActor (CGFloat, CGPoint) -> Void)?
 
         override var isFlipped: Bool { true }
 
@@ -53,7 +63,7 @@ private final class ScrollRouter {
     func add(_ view: ScrollWheelCatcher.CatcherView) {
         catchers.add(view)
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .rotate]) { event in
             // Local monitors run on the main thread.
             nonisolated(unsafe) let event = event
             let taken = MainActor.assumeIsolated { ScrollRouter.shared.route(event) }
@@ -64,8 +74,11 @@ private final class ScrollRouter {
     /// True if a catcher took the event.
     private func route(_ event: NSEvent) -> Bool {
         guard let window = event.window, let root = window.contentView else { return false }
+        let rotating = event.type == .rotate
         let candidates = catchers.allObjects.filter { view in
-            guard view.window === window, view.enabled, !view.isHiddenOrHasHiddenAncestor else { return false }
+            guard view.window === window, rotating ? view.rotateEnabled : view.enabled,
+                  !view.isHiddenOrHasHiddenAncestor
+            else { return false }
             return view.bounds.contains(view.convert(event.locationInWindow, from: nil))
         }
         guard !candidates.isEmpty else { return false }
@@ -78,8 +91,15 @@ private final class ScrollRouter {
         }
         guard let top = candidates.max(by: { (order[ObjectIdentifier($0)] ?? -1) < (order[ObjectIdentifier($1)] ?? -1) })
         else { return false }
+        let location = top.convert(event.locationInWindow, from: nil)
+        if rotating {
+            // AppKit's rotation is in degrees, counterclockwise; the view's y axis
+            // points down, so clockwise on screen is a positive angle.
+            top.onRotate?(-CGFloat(event.rotation) * .pi / 180, location)
+            return true
+        }
         let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 10
-        top.onScroll?(delta, top.convert(event.locationInWindow, from: nil))
+        top.onScroll?(delta, location)
         return true
     }
 }

@@ -39,7 +39,7 @@ Sources/TributariesUI/
   UnitSquare.swift     the unit square <-> pixels, as the base components map it
   ViewTransform.swift  pan, zoom, and rotate, with its inverse
   ViewTransformGestures.swift  drag, pinch, twist, scroll, and double-tap drive one
-  ScrollWheelCatcher.swift     macOS scroll wheel, which SwiftUI has no gesture for
+  ScrollWheelCatcher.swift     macOS scroll wheel and trackpad twist, by event monitor
   Surface.swift        Surface and SurfaceHost: where an instance shows its view
   WindowSurfaceHost.swift      macOS: a window per surface, as standalone apps use
 Tests/TributariesKitTests/
@@ -99,6 +99,10 @@ a tab, or an overlay.
 - **Double-click can't reset a view that adds things on click.** In dots, the
   first click adds a dot, so the second lands on it. `ViewTransformGestureOptions`
   lets a view turn the double-tap reset off.
+- **SwiftUI's `RotateGesture` doesn't reliably get trackpad twists on the Mac,**
+  though `MagnifyGesture` gets pinches. So on the Mac, `ScrollWheelCatcher` takes
+  `.rotate` events from its event monitor too, and `viewTransformGestures` uses
+  `RotateGesture` only on iOS.
 - **A slow subscriber over HTTP/2 gets stale frames in order at first.** The
   server's one-frame buffer only starts skipping once the connection's receive
   buffers fill. So tests of skipping read `Instance.frames` directly.

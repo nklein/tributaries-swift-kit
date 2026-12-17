@@ -6,7 +6,7 @@ public struct ViewTransformGestureOptions: Sendable, Hashable {
     public var pan = true
     /// Pinch, and on a Mac the scroll wheel, zooms about the pointer.
     public var zoom = true
-    /// A two-finger twist rotates.
+    /// A two-finger twist rotates (on a Mac, a trackpad twist).
     public var rotate = true
     /// Double-click or double-tap goes back to `.identity`.
     public var resetOnDoubleTap = true
@@ -93,16 +93,21 @@ struct ViewTransformGestureModifier: ViewModifier {
             .contentShape(Rectangle())
             .gesture(drag, including: isEnabled && options.pan ? .all : .subviews)
             .simultaneousGesture(magnify, including: isEnabled && options.zoom ? .all : .subviews)
+            #if os(iOS)
             .simultaneousGesture(rotation, including: isEnabled && options.rotate ? .all : .subviews)
+            #endif
             .simultaneousGesture(
                 TapGesture(count: 2).onEnded { transform = .identity },
                 including: isEnabled && options.resetOnDoubleTap ? .all : .subviews
             )
             #if os(macOS)
             .background {
-                ScrollWheelCatcher(enabled: isEnabled && options.zoom) { deltaY, location in
-                    zoom(by: exp(deltaY * 0.01), about: location)
-                }
+                // On the Mac, a trackpad twist comes through here too.
+                ScrollWheelCatcher(
+                    enabled: isEnabled && options.zoom, rotateEnabled: isEnabled && options.rotate,
+                    onScroll: { deltaY, location in zoom(by: exp(deltaY * 0.01), about: location) },
+                    onRotate: { radians, location in transform = transform.rotated(by: radians, about: location) }
+                )
             }
             #endif
     }
