@@ -1,5 +1,5 @@
 {
-  "originHash" : "b8c4f648773684135c8bf721fbd77460ef8aef5aa7d592efd817410fb6aff12b",
+  "originHash" : "328065910e036a5be3946397099f319b26cd8a78f0cfe53b57edaf6706123b73",
   "pins" : [
     {
       "identity" : "buf.bufbuild_protovalidate_apple_swift",
@@ -30,7 +30,7 @@
       "kind" : "registry",
       "location" : "",
       "state" : {
-        "version" : "2.5.0-20261211223134-5cd4ed1fd65f.1"
+        "version" : "2.5.0-00000000000000-90a2b50325b2.1"
       }
     },
     {

@@ -16,7 +16,7 @@ let package = Package(
         // .swiftpm/configuration/registries.json points the "buf" scope there.
         .package(
             id: "buf.nklein_tributaries-proto_grpc_swift-protobuf",
-            exact: "2.5.0-20261211223134-5cd4ed1fd65f.1"
+            exact: "2.5.0-00000000000000-90a2b50325b2.1"
         ),
     ],
     targets: [
