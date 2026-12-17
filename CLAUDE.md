@@ -2,8 +2,9 @@
 
 `TributariesKit`: the Swift plumbing for Tributaries components. It serves
 FactoryService, InstanceService, and StreamService, registers with the control plane,
-and subscribes to upstreams. Components implement a protocol and see only plain types. See
-`README.md` for using it.
+and subscribes to upstreams. Components implement a protocol and see only plain types.
+`TributariesUI`: what every Swift visualizer shares, for macOS and iOS. See `README.md`
+for using them.
 
 The first part of this file covers this project. The second part,
 "Building a Tributaries component", is copied unchanged from
@@ -32,8 +33,21 @@ Sources/TributariesKit/
                        and for a model, its compute loop and output subscribers
   ComponentHost.swift  serves Factory/Instance/StreamService for a list of specs
   Registrar.swift      RegisterFactory with retry; UnregisterFactory on stop
+  LANAddress.swift     this device's LAN address, for ComponentHost(advertiseHost:)
+Sources/TributariesUI/
+  IDColor.swift        an ID's color, as every component draws it; CRC-32; RGB
+  UnitSquare.swift     the unit square <-> pixels, as the base components map it
+  ViewTransform.swift  pan, zoom, and rotate, with its inverse
+  ViewTransformGestures.swift  drag, pinch, twist, scroll, and double-tap drive one
+  ScrollWheelCatcher.swift     macOS scrolls and trackpad twists, by event monitor
+  Surface.swift        Surface and SurfaceHost: where an instance shows its view
+  WindowSurfaceHost.swift      macOS: a window per surface, as standalone apps use
 Tests/TributariesKitTests/
+Tests/TributariesUITests/
 ```
+
+Both build for macOS 15 and iOS 18. Check iOS with
+`xcodebuild -scheme tributaries-swift-kit-Package -destination 'generic/platform=iOS' build`.
 
 ## Rules
 
@@ -42,6 +56,16 @@ Tests/TributariesKitTests/
 Only `TributariesKit` imports `GRPCCore`, `GRPCNIOTransportHTTP2`, or the generated
 `Nklein_TributariesProto_*` modules. Everything public takes and returns plain types.
 A component implements `Sink` or `Model` and gets `Snapshot`s of plain values.
+
+### TributariesKit has no UI; TributariesUI has no gRPC
+
+`TributariesKit` imports no SwiftUI, AppKit, or UIKit. `TributariesUI` imports neither
+the kit nor gRPC, and its public API is SwiftUI and Core Graphics only: AppKit appears
+only inside, behind `#if os(macOS)`. A component's spec is made by a function that
+takes a `SurfaceHost`, such as `makeMetronomeSpec(surfaces:)`, so `FactorySpec` stays
+UI-free. The component shows its view with `surfaces.show(...)` when it's made and
+calls `surfaces.remove(id:)` when it exits; the host decides whether that's a window,
+a tab, or an overlay.
 
 ### Sinks and models
 
@@ -72,6 +96,16 @@ A component implements `Sink` or `Model` and gets `Snapshot`s of plain values.
 - **Don't finish an `AsyncStream` while holding the `Mutex`.** Finishing runs its
   `onTermination`, which takes the same lock to drop the subscriber, and `Mutex`
   isn't reentrant. Collect the continuations under the lock and finish them after.
+- **Double-click can't reset a view that adds things on click.** In dots, the
+  first click adds a dot, so the second lands on it. `ViewTransformGestureOptions`
+  lets a view turn the double-tap reset off.
+- **SwiftUI's `RotateGesture` doesn't reliably get trackpad twists on the Mac,**
+  though `MagnifyGesture` gets pinches. So on the Mac, `ScrollWheelCatcher` takes
+  `.rotate` events from its event monitor too, and `viewTransformGestures` uses
+  `RotateGesture` only on iOS.
+- **A trackpad scroll pans; a mouse wheel zooms.** `NSEvent.hasPreciseScrollingDeltas`
+  tells them apart. Two-finger scroll zooming felt wrong on a trackpad, where it
+  pans everywhere else.
 - **A slow subscriber over HTTP/2 gets stale frames in order at first.** The
   server's one-frame buffer only starts skipping once the connection's receive
   buffers fill. So tests of skipping read `Instance.frames` directly.
