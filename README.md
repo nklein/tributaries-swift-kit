@@ -51,6 +51,10 @@ try await host.start()
 await host.stop()   // unregisters, then exits every instance
 ```
 
+The default `advertiseHost`, `localhost`, works only when the control plane runs on
+the same machine. Otherwise pass `advertiseHost: primaryLANAddress() ?? "localhost"`,
+which picks this device's IPv4 address on Ethernet or Wi-Fi.
+
 ## Testing
 
 ```sh

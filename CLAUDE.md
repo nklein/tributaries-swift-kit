@@ -32,6 +32,7 @@ Sources/TributariesKit/
                        and for a model, its compute loop and output subscribers
   ComponentHost.swift  serves Factory/Instance/StreamService for a list of specs
   Registrar.swift      RegisterFactory with retry; UnregisterFactory on stop
+  LANAddress.swift     this device's LAN address, for ComponentHost(advertiseHost:)
 Tests/TributariesKitTests/
 ```
 
